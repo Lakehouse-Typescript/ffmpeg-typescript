@@ -1,0 +1,61 @@
+{
+  "name": "ffmpeg-typescript",
+  "version": "0.1.0",
+  "description": "Inspect, transform and encode audio, images and video in TypeScript.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "keywords": [
+    "ffmpeg",
+    "ffprobe",
+    "typescript",
+    "media",
+    "audio",
+    "video"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "ffmpeg-ts": "./dist/ffmpeg.js",
+    "ffmpeg-typescript": "./dist/ffmpeg.js",
+    "ffprobe-ts": "./dist/ffprobe.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "FEATURES.md",
+    "LICENSE",
+    "examples"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "test:parity": "npm run build && node scripts/parity.mjs",
+    "test:package": "node scripts/package.mjs",
+    "demo": "npm run build && node examples/convert.mjs",
+    "format": "prettier --write src test scripts examples package.json tsconfig*.json",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": ">=22.15",
+    "prettier": ">=3",
+    "typescript": ">=5.9"
+  },
+  "dependencies": {
+    "jpeg-js": ">=0.4.4"
+  }
+}
