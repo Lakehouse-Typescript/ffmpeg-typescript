@@ -2,6 +2,14 @@
   "name": "ffmpeg-typescript",
   "version": "0.1.0",
   "description": "Inspect, transform and encode audio, images and video in TypeScript.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/ffmpeg-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/ffmpeg-typescript",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/ffmpeg-typescript/issues"
+  },
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
