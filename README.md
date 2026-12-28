@@ -2,7 +2,7 @@
 
 Convert media in memory with `transcode` and inspect streams with `probe`. The `ffmpeg-ts` and `ffprobe-ts` commands also work with files and pipes.
 
-Node.js 22.15+ · [Features](FEATURES.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
