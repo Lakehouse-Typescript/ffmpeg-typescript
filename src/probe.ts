@@ -198,6 +198,7 @@ function inspect(data: Buffer, options: ProbeOptions): ContainerInfo {
         {
           kind: "video",
           codec: format === "gif" ? "gif" : "rawvideo",
+          scale: format === "gif" ? 100 : undefined,
           pixelFormat,
           width,
           height,
@@ -228,7 +229,8 @@ function describe(s: StreamInfo, index: number): ProbeStream {
     out.height = s.height;
     if (s.pixelFormat) out.pix_fmt = s.pixelFormat;
     if (s.frameRate) {
-      const [n, d] = ratio(s.frameRate);
+      const [n, d] =
+        typeof s.frameRate === "number" ? ratio(s.frameRate) : s.frameRate;
       out.r_frame_rate = out.avg_frame_rate = n + "/" + d;
       out.time_base = d + "/" + n;
     }

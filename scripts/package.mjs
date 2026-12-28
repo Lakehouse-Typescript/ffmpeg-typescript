@@ -30,6 +30,10 @@ try {
     "@types/node@>=22.15",
   ]);
   const root = join(cwd, "node_modules/ffmpeg-typescript");
+  assert.equal(
+    readFileSync(join(root, "GUIDE.md"), "utf8"),
+    readFileSync("GUIDE.md", "utf8"),
+  );
   const cli = (name) => join(cwd, "node_modules/.bin", name);
   const env = {
     ...process.env,

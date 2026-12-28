@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { backgroundGif } from "../test/background-gif.mjs";
 import {
   encode,
   decode,
@@ -12,6 +13,7 @@ import {
   transcode,
   filterVideo,
   filterAudio,
+  color,
   sine,
   testSource,
 } from "ffmpeg-typescript";
@@ -62,6 +64,11 @@ function compareProbe(path, tolerance = 0.00001) {
       "height",
     ]) {
       assert.equal(actual.streams[i][key], s[key], path + " " + key);
+    }
+    if (s.codec_type === "video" && /\.(gif|avi|mp4|mov|y4m)$/.test(path)) {
+      for (const key of ["time_base", "duration_ts"]) {
+        assert.equal(actual.streams[i][key], s[key], path + " " + key);
+      }
     }
   }
   if (expected.format.duration !== undefined) {
@@ -250,6 +257,132 @@ try {
     "FFmpeg AVI",
   );
   console.log("Image formats, GIF, Y4M, AVI, MOV and MP4 checked");
+  put("background.gif", backgroundGif);
+  compareProbe("background.gif");
+  same(
+    ff([
+      "-trans_color",
+      "0",
+      "-i",
+      "background.gif",
+      "-fps_mode",
+      "passthrough",
+      "-enc_time_base",
+      "1/100",
+      "-pix_fmt",
+      "rgba",
+      "-f",
+      "rawvideo",
+      "-",
+    ]),
+    transcode(backgroundGif, { format: "rawvideo", pixelFormat: "rgba" }),
+    "GIF background and transparent disposal",
+  );
+  for (const [extension, codec] of [
+    ["avi", "rawvideo"],
+    ["y4m", "wrapped_avframe"],
+    ["mov", "png"],
+    ["mp4", "mjpeg"],
+    ["mp4", "png"],
+  ]) {
+    const name = "clock-" + codec + "." + extension;
+    ff([
+      "-f",
+      "lavfi",
+      "-i",
+      "color=blue:s=16x16:r=300/17",
+      "-frames:v",
+      "5",
+      "-c:v",
+      codec,
+      ...(extension === "avi" ? ["-pix_fmt", "bgr24"] : []),
+      name,
+    ]);
+    compareProbe(name);
+    if (extension === "mov" || extension === "mp4") {
+      const original = get(name);
+      const copied = remuxMp4(original);
+      assert.equal(decode(copied).video.frames.length, 5);
+      assert.equal(
+        probe(copied).format.duration,
+        probe(original).format.duration,
+      );
+      assert.equal(
+        probe(copied).streams[0].duration_ts,
+        probe(original).streams[0].duration_ts,
+      );
+    }
+  }
+  const durations = [0.1, 0.3, 0.5, 0.7, 0.1];
+  ff(
+    [
+      ...rawInput,
+      "-vf",
+      "setpts=N*N",
+      "-fps_mode",
+      "vfr",
+      "-c:v",
+      "png",
+      "timed.mov",
+    ],
+    raw,
+  );
+  assert.deepEqual(decode(get("timed.mov")).video.durations, durations);
+  checks++;
+  const clip = {
+    ...color({ width: 16, height: 16, frameRate: 5, color: "c8c8c8" }),
+    durations,
+  };
+  for (const format of ["mp4", "mov"]) {
+    const path = "timed-out." + format;
+    put(
+      path,
+      encode(
+        { video: clip },
+        { format, videoCodec: format === "mp4" ? "h264" : "png" },
+      ),
+    );
+    const reference = JSON.parse(
+      run("ffprobe", [
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=avg_frame_rate,time_base,duration_ts:packet=duration_time",
+        "-of",
+        "json",
+        path,
+      ]),
+    );
+    assert.deepEqual(
+      reference.packets.map((p) => +p.duration_time),
+      durations,
+    );
+    const stream = probe(get(path)).streams[0];
+    for (const key of ["avg_frame_rate", "time_base", "duration_ts"])
+      assert.equal(stream[key], reference.streams[0][key]);
+    checks++;
+  }
+  const fade = "fade=t=in:st=0.1:d=1";
+  same(
+    ff([
+      "-i",
+      "timed-out.mov",
+      "-vf",
+      fade,
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgba",
+      "-f",
+      "rawvideo",
+      "-",
+    ]),
+    encode(
+      { video: filterVideo(clip, fade) },
+      { format: "rawvideo", pixelFormat: "rgba" },
+    ),
+    "Variable-rate fade",
+  );
   for (const graph of [
     "hflip",
     "vflip",
@@ -257,6 +390,7 @@ try {
     "crop=40:20:2:4,hflip,transpose=2",
     "reverse",
     "scale=164:92:flags=neighbor",
+    "fps=5",
   ]) {
     const ref = ff(
       [...rawInput, "-vf", graph, "-pix_fmt", "rgba", "-f", "rawvideo", "-"],

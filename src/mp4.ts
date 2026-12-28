@@ -2,13 +2,17 @@ import {
   audioSize,
   bounded,
   check,
+  FrameClock,
+  gcd,
   option,
   ratio,
   unsupported,
+  videoDuration,
   videoSize,
   type Media,
   type OutputOptions,
   type PCMFormat,
+  type Video,
 } from "./core.js";
 import { annexB, avcConfig, avcSamples, decodeAvc } from "./avc.js";
 import { decodePCM, encodePCM, pcm } from "./pcm.js";
@@ -61,7 +65,8 @@ interface EncodedTrack {
   width: number;
   height: number;
   scale: number;
-  delta: number;
+  ticks: number;
+  stts: Buffer;
   count: number;
   sampleSize: number;
   entry: Buffer;
@@ -69,10 +74,60 @@ interface EncodedTrack {
 }
 const movieScale = 1000;
 function movieDuration(t: EncodedTrack) {
-  return Math.round((t.delta * t.count * movieScale) / t.scale);
+  const duration = Math.round((t.ticks * movieScale) / t.scale);
+  option(duration <= 0xffffffff, "Movie duration out of range");
+  return duration;
+}
+function fixedTiming(count: number, scale: number, delta: number) {
+  const ticks = count * delta;
+  option(
+    scale <= 0xffffffff && ticks <= 0xffffffff,
+    "Frame rate out of MP4 range",
+  );
+  return { scale, ticks, stts: full("stts", 0, u32(1, count, delta)) };
+}
+function videoTiming(v: Video) {
+  const { durations } = v;
+  if (!durations) return fixedTiming(v.frames.length, ...ratio(v.frameRate));
+
+  // Use exact ticks for millisecond delays and common film and broadcast rates.
+  const maxScale = Math.floor(0xffffffff / videoDuration(v));
+  const scale =
+    [1000, 120000].find(
+      (n) =>
+        n <= maxScale &&
+        durations.every(
+          (d) => d * n >= 0.5 && Math.abs(d * n - Math.round(d * n)) < 1e-7,
+        ),
+    ) ?? Math.min(maxScale, 1000000);
+  const table = Buffer.alloc(8 * v.frames.length);
+  const clock = new FrameClock();
+  let runs = 0,
+    repeats = 0,
+    previous = 0,
+    ticks = 0;
+  for (const duration of durations) {
+    // Round boundaries so fractional ticks do not accumulate across a clip.
+    const end = Math.round(clock.advance(duration) * scale),
+      delta = end - ticks;
+    option(delta > 0 && end <= 0xffffffff, "Frame duration out of MP4 range");
+    if (delta !== previous) {
+      table.writeUInt32BE(delta, 8 * runs + 4);
+      runs++;
+      repeats = 0;
+      previous = delta;
+    }
+    table.writeUInt32BE(++repeats, 8 * runs - 8);
+    ticks = end;
+  }
+  return {
+    scale,
+    ticks,
+    stts: full("stts", 0, u32(runs), table.subarray(0, 8 * runs)),
+  };
 }
 function trackBox(t: EncodedTrack, id: number, offset: number) {
-  const { video, width, height, count, scale, delta, sampleSize, packets } = t;
+  const { video, width, height, count, scale, ticks, sampleSize, packets } = t;
   const tkhd = full(
     "tkhd",
     3,
@@ -80,7 +135,7 @@ function trackBox(t: EncodedTrack, id: number, offset: number) {
     matrix,
     u32(width * 65536, height * 65536),
   );
-  const mdhd = full("mdhd", 0, u32(0, 0, scale, delta * count, 0x55c40000));
+  const mdhd = full("mdhd", 0, u32(0, 0, scale, ticks, 0x55c40000));
   const hdlr = full(
     "hdlr",
     0,
@@ -99,7 +154,7 @@ function trackBox(t: EncodedTrack, id: number, offset: number) {
   const table = box(
     "stbl",
     full("stsd", 0, u32(1), t.entry),
-    full("stts", 0, u32(1, count, delta)),
+    t.stts,
     full("stsc", 0, u32(1, 1, count, 1)),
     full("stsz", 0, u32(sampleSize, count), sizes),
     full("stco", 0, u32(1, offset)),
@@ -116,11 +171,7 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
   const tracks: EncodedTrack[] = [];
   if (v) {
     const { width, height, frames } = v,
-      [scale, delta] = ratio(v.frameRate);
-    option(
-      scale <= 0xffffffff && delta * frames.length <= 0xffffffff,
-      "Frame rate out of MP4 range",
-    );
+      timing = videoTiming(v);
     const codec = opts.videoCodec ?? "h264";
     option(
       codec === "h264" || codec === "mjpeg" || codec === "png",
@@ -153,8 +204,7 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
       video: true,
       width,
       height,
-      scale,
-      delta,
+      ...timing,
       count: frames.length,
       sampleSize: 0,
       entry,
@@ -182,8 +232,7 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
       video: false,
       width: 0,
       height: 0,
-      scale: a.sampleRate,
-      delta: 1,
+      ...fixedTiming(a.samples.length / a.channels, a.sampleRate, 1),
       count: a.samples.length / a.channels,
       sampleSize: a.channels * 2,
       entry,
@@ -291,7 +340,7 @@ export const aacRates = [
   96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025,
   8000, 7350,
 ];
-function aacInfo(esds: Buffer) {
+function decoderConfig(esds: Buffer) {
   // Nested MPEG-4 descriptors use a variable-length size before the payload.
   function descriptor(p: number, tag: number) {
     check(esds[p++] === tag, "Invalid MPEG-4 descriptor");
@@ -313,8 +362,16 @@ function aacInfo(esds: Buffer) {
   if (flags & 64) pos += esds[pos] + 1;
   if (flags & 32) pos += 2;
   const decoder = descriptor(pos, 4);
-  if (esds[decoder] !== 64) return undefined;
-  const index = descriptor(decoder + 13, 5);
+  check(decoder + 13 <= esds.length, "Truncated MPEG-4 decoder configuration");
+  return {
+    objectType: esds[decoder],
+    specificInfo: () => descriptor(decoder + 13, 5),
+  };
+}
+function aacInfo(esds: Buffer) {
+  const config = decoderConfig(esds);
+  if (config.objectType !== 64) return undefined;
+  const index = config.specificInfo();
   check(index + 2 <= esds.length, "Invalid AudioSpecificConfig");
   const value = esds.readUInt16BE(index);
   return {
@@ -331,9 +388,10 @@ interface MovieTrack {
   count: number;
   scale: number;
   duration: number;
+  editDuration?: number;
   width?: number;
   height?: number;
-  frameRate?: number;
+  frameRate?: number | [number, number];
   channels?: number;
   sampleRate?: number;
   config?: Buffer;
@@ -342,7 +400,8 @@ interface MovieTrack {
 }
 export function movieTracks(data: Buffer) {
   const moov = need(data, "moov");
-  const { duration } = timing(need(moov, "mvhd"));
+  const { duration, scale: movieClock } = timing(need(moov, "mvhd"));
+  let useMovieClock = false;
   const tracks: MovieTrack[] = [];
   const metadata: Record<string, string> = {};
   const meta = find(find(moov, "udta") ?? Buffer.alloc(0), "meta");
@@ -384,16 +443,54 @@ export function movieTracks(data: Buffer) {
     };
     const edits = find(body, "edts"),
       elst = edits && find(edits, "elst");
+    if (
+      !timingInfo.ticks ||
+      (elst && elst.length >= 8 && elst.readUInt32BE(4) > 1)
+    )
+      useMovieClock = true;
     if (elst && elst.length >= 20 && elst.readUInt32BE(4) === 1) {
-      const length =
-        elst[0] === 1 ? Number(elst.readBigUInt64BE(8)) : elst.readUInt32BE(8);
-      if (length) track.duration = length / timing(need(moov, "mvhd")).scale;
+      const wide = elst[0] === 1;
+      check(!wide || elst.length >= 28, "Truncated MP4 edit list");
+      const length = wide
+        ? Number(elst.readBigUInt64BE(8))
+        : elst.readUInt32BE(8);
+      if (length) {
+        // An edit covering the whole track may be rounded up to the next
+        // movie tick. Keep the original edit for remux and report media ticks.
+        const start = wide
+          ? elst.readBigInt64BE(16)
+          : BigInt(elst.readInt32BE(12));
+        const unitRate = elst.readInt32BE(wide ? 24 : 16) === 65536;
+        track.editDuration = length / movieClock;
+        if (start >= 0n && unitRate && timingInfo.ticks) {
+          const ticks = Math.round(track.editDuration * track.scale);
+          track.duration = Math.min(timingInfo.ticks, ticks) / track.scale;
+        } else {
+          track.duration = track.editDuration;
+          useMovieClock = true;
+        }
+      }
     }
     if (kind === "video") {
       check(e.length >= 78, "Incomplete visual sample entry");
       track.width = e.readUInt16BE(24);
       track.height = e.readUInt16BE(26);
-      track.frameRate = timingInfo.duration ? count / timingInfo.duration : 0;
+      if (tag === "mp4v") {
+        const esds = find(e, "esds", 78);
+        if (esds) {
+          const { objectType } = decoderConfig(esds);
+          if (objectType === 0x6c) track.codec = "mjpeg";
+          if (objectType === 0x6d) track.codec = "png";
+        }
+      }
+      const n = count * timingInfo.scale,
+        d = timingInfo.ticks;
+      if (n && d) {
+        if (Number.isSafeInteger(n) && Number.isSafeInteger(d)) {
+          const g = gcd(n, d);
+          track.frameRate = [n / g, d / g];
+        } else track.frameRate = count / timingInfo.duration;
+      }
       if (track.codec === "h264") track.config = find(e, "avcC", 78);
     } else if (kind === "audio") {
       check(e.length >= 28, "Incomplete audio sample entry");
@@ -422,7 +519,13 @@ export function movieTracks(data: Buffer) {
     tracks.push(track);
   }
   check(tracks.length, "Missing MP4 tracks");
-  return { tracks, duration, metadata };
+  return {
+    tracks,
+    duration: useMovieClock
+      ? duration
+      : tracks.reduce((end, t) => Math.max(end, t.duration), 0),
+    metadata,
+  };
 }
 
 function samples(data: Buffer, t: MovieTrack) {
@@ -528,6 +631,31 @@ export function extractTrack(
     }),
   );
 }
+function frameTiming(t: MovieTrack) {
+  const table = need(t.table, "stts", 8);
+  const runs = table.readUInt32BE(4);
+  check(
+    runs && runs <= t.count && 8 + 8 * runs <= table.length,
+    "Invalid MP4 time-to-sample table",
+  );
+  const durations = runs > 1 ? new Array<number>(t.count) : undefined;
+  let frame = 0,
+    ticks = 0;
+  for (let i = 0; i < runs; i++) {
+    const count = table.readUInt32BE(8 + 8 * i),
+      delta = table.readUInt32BE(12 + 8 * i);
+    check(
+      count && delta && frame + count <= t.count,
+      "Invalid MP4 frame timing",
+    );
+    durations?.fill(delta / t.scale, frame, frame + count);
+    frame += count;
+    ticks += count * delta;
+  }
+  check(frame === t.count, "Incomplete MP4 frame timing");
+  const frameRate = (t.count * t.scale) / ticks;
+  return durations ? { frameRate, durations } : { frameRate };
+}
 export function decodeMp4(
   data: Buffer,
   select: { audio?: boolean; video?: boolean } = {},
@@ -553,6 +681,7 @@ export function decodeMp4(
         height = t.height!;
       videoSize(width, height, t.count);
       const packets = samples(data, t);
+      const timing = frameTiming(t);
       let frames: Uint8Array[];
       if (t.codec === "h264" && t.config)
         frames = decodeAvc(packets, t.config, width, height);
@@ -566,11 +695,7 @@ export function decodeMp4(
           return img.frame;
         });
       } else unsupported(`Unsupported movie codec ${t.codec}`);
-      check(
-        t.frameRate && Number.isFinite(t.frameRate),
-        "Invalid movie frame rate",
-      );
-      media.video = { width, height, frames, frameRate: t.frameRate };
+      media.video = { width, height, frames, ...timing };
     }
   }
   check(
@@ -655,7 +780,7 @@ export function remuxMp4(input: Uint8Array, opts: RemuxOptions = {}) {
         ),
       );
     }
-    return [{ packets, size, rebuild, duration: t.duration }];
+    return [{ packets, size, rebuild, duration: t.editDuration ?? t.duration }];
   });
   const ticks = Math.round(
     Math.max(...selected.map((t) => t.duration)) * timing(mvhd).scale,

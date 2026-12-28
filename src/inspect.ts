@@ -10,7 +10,7 @@ export interface StreamInfo {
   count?: number;
   width?: number;
   height?: number;
-  frameRate?: number;
+  frameRate?: number | [number, number];
   pixelFormat?: string;
   scale?: number;
   bitDepth?: number;

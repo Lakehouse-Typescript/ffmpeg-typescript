@@ -18,7 +18,7 @@ The conversion engine operates on a selected audio stream, video stream, or both
 | YUV4MPEG2 | Inspect, decode, encode | 8-bit planar YUV and mono, rational rates. Use `yuv4mpegpipe` or the `.y4m` extension |
 | AVI | Inspect, decode, encode | Classic RIFF AVI, BGR video, PNG, Motion JPEG, PCM audio, INFO tags and frame index |
 | MP4, MOV | Inspect and remux | Indexed, self-contained audio and video tracks. H.264 to Annex B and AAC to ADTS extraction. Track timing and edit lists retained during remux |
-| MP4, MOV | Decode and encode | I_PCM H.264 produced by this package, Motion JPEG, PNG and PCM audio. Default H.264 expects even dimensions. Movie audio output is signed 16-bit little-endian PCM |
+| MP4, MOV | Decode and encode | Constant and variable frame timing for I_PCM H.264 produced by this package, Motion JPEG and PNG. Default H.264 expects even dimensions. Movie audio output is signed 16-bit little-endian PCM |
 | MP3, ADTS AAC | Inspect | Frame rates and lengths, channel counts, ID3v2 text fields, MP3 encoder delay and padding |
 | Ogg | Inspect | Opus and Vorbis page headers and granule positions |
 | Matroska, WebM | Inspect | Segment duration, track types, codec IDs, dimensions, sample rates, channels and title |
@@ -50,7 +50,11 @@ const wav = transcode(silence, {
 });
 ```
 
-Audio uses interleaved `Float64Array` samples with a nominal range of −1 to 1. Integer outputs clip to their representable range. Video uses top-down RGBA8 frames with a numeric frame rate and optional per-frame durations in seconds. GIF preserves individual delays. Fixed-rate containers use the video's frame rate. Use `fps` to resample variable frame durations before export. Treat shared frame arrays as read-only and copy an array before editing it directly.
+Audio uses interleaved `Float64Array` samples with a nominal range of −1 to 1. Integer outputs clip to their representable range. Video uses top-down RGBA8 frames with a numeric frame rate and optional per-frame durations in seconds. Treat shared frame arrays as read-only and copy an array before editing it directly.
+
+GIF, MP4 and MOV use individual frame durations when provided. For example, three frames with `durations: [0.1, 0.25, 0.15]` play for half a second. Movie output rounds frame boundaries to the track clock. GIF uses hundredths of a second. Use `fps` to resample the timeline for fixed-rate output such as AVI or Y4M. For fades, `st` and `d` specify seconds, while `s` and `n` count frames.
+
+For timing checks, multiply `duration_ts` by `time_base` to get seconds. GIF uses `1/100`, MP4 and MOV use the media track clock, and AVI, Y4M and raw video use one frame per tick. A GIF delay of zero plays for 10 ticks. For variable-rate video, `probe` reports the average rate in both `avg_frame_rate` and `r_frame_rate`. Native ffprobe estimates `r_frame_rate` separately. Use the decoded `durations` array for exact frame boundaries in supported video codecs.
 
 The engine keeps inputs, decoded data, working buffers, and results in memory. Plan for four bytes per pixel per frame and eight bytes per audio sample per channel, plus temporary copies. Per-stream limits include 100,000 frames, 512 MiB of decoded RGBA data, and 67,108,864 interleaved audio samples. Short clips and bounded jobs work best. Use a worker thread for CPU-intensive jobs in a server.
 

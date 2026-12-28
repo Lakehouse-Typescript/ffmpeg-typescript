@@ -1,10 +1,12 @@
 import {
   byte,
   clamp,
+  FrameClock,
   integer,
   option,
   rate,
   seconds,
+  sumDurations,
   unsupported,
   validateVideo,
   videoDuration,
@@ -32,7 +34,8 @@ export function fromImageData(
   videoSize(width, height, images.length);
   const frames = Array.from(images, (image) => {
     option(
-      image.width === width && image.height === height &&
+      image.width === width &&
+        image.height === height &&
         image.data.length === width * height * 4,
       "Expected equally sized RGBA images",
     );
@@ -142,10 +145,12 @@ export function trimVideo(v: Video, start = 0, duration?: number): Video {
   let lo = 0,
     hi = v.frames.length;
   if (v.durations) {
-    let t = 0;
-    while (lo < hi && t < seconds(start) - 1e-9) t += v.durations[lo++];
+    const clock = new FrameClock();
+    while (lo < hi && clock.time < seconds(start) - 1e-9)
+      clock.advance(v.durations[lo++]);
     hi = lo;
-    while (hi < v.frames.length && t < end - 1e-9) t += v.durations[hi++];
+    while (hi < v.frames.length && clock.time < end - 1e-9)
+      clock.advance(v.durations[hi++]);
   } else {
     lo = Math.ceil(seconds(start) * v.frameRate - 1e-9);
     hi = Math.ceil(end * v.frameRate - 1e-9);
@@ -161,30 +166,40 @@ function sliceVideo(v: Video, start: number, end: number) {
     frames,
     durations,
     frameRate: durations
-      ? frames.length / durations.reduce((a, b) => a + b)
+      ? frames.length / sumDurations(durations)
       : v.frameRate,
   };
 }
 // Sample at increasing times and hold the final frame after the clip ends.
 function frameSampler(v: Video) {
-  let k = 0,
-    end = v.durations?.[0] ?? 1 / v.frameRate;
+  const clock = new FrameClock();
+  let k = 0;
+  clock.advance(v.durations?.[0] ?? 1 / v.frameRate);
   return (time: number) => {
-    while (k + 1 < v.frames.length && end <= time + 1e-10) {
+    while (k + 1 < v.frames.length && clock.time <= time + 1e-10) {
       k++;
-      end += v.durations?.[k] ?? 1 / v.frameRate;
+      clock.advance(v.durations?.[k] ?? 1 / v.frameRate);
     }
     return v.frames[k];
   };
 }
 export function fps(v: Video, frameRate: number): Video {
   validateVideo(v);
-  const count = Math.max(1, Math.round(videoDuration(v) * rate(frameRate)));
+  rate(frameRate);
+  const tick = (time: number) => Math.round(time * frameRate + 1e-9);
+  const count = Math.max(1, tick(videoDuration(v)));
   videoSize(v.width, v.height, count);
-  const sample = frameSampler(v);
-  const frames = Array.from({ length: count }, (_, i) =>
-    sample((i + 0.5) / frameRate),
-  );
+  // FFmpeg rounds source timestamps to the output clock. At a half tick
+  // the next source frame starts on the following output frame.
+  const frames = new Array<Uint8Array>(count);
+  const clock = new FrameClock();
+  let start = 0;
+  for (let i = 0; i < v.frames.length; i++) {
+    const time = clock.advance(v.durations?.[i] ?? 1 / v.frameRate);
+    const end = i === v.frames.length - 1 ? count : tick(time);
+    frames.fill(v.frames[i], start, end);
+    start = end;
+  }
   return { ...v, frameRate, frames, durations: undefined };
 }
 function mapPixels(
@@ -291,7 +306,7 @@ export function concatVideo(inputs: readonly Video[]): Video {
     ...first,
     frames,
     durations,
-    frameRate: frames.length / durations.reduce((a, b) => a + b),
+    frameRate: frames.length / sumDurations(durations),
   };
 }
 export function overlay(base: Video, top: Video, x = 0, y = 0): Video {
@@ -302,12 +317,12 @@ export function overlay(base: Video, top: Video, x = 0, y = 0): Video {
     "Expected integer overlay coordinates",
   );
   const sample = frameSampler(top);
-  let start = 0;
+  const clock = new FrameClock();
   return mapPixels(base, base.width, base.height, (out, frame, i) => {
     out.set(frame);
     const duration = base.durations?.[i] ?? 1 / base.frameRate;
-    const fg = sample(start + duration / 2);
-    start += duration;
+    const fg = sample(clock.time + duration / 2);
+    clock.advance(duration);
     for (
       let row = Math.max(-y, 0);
       row < Math.min(top.height, base.height - y);
@@ -474,15 +489,32 @@ function apply(v: Video, f: Filter): Video {
       const type = f.get("t|type|0", "in"),
         fill = rgba(f.get("c|color", "black"));
       option(type === "in" || type === "out", "Fade expects in or out");
-      const start = f.num(
-        "s|start_frame|1",
-        seconds(f.get("st|start_time", "0")) * v.frameRate,
+      const start = f.num("s|start_frame|1", 0),
+        startTime = seconds(f.get("st|start_time", "0")),
+        length = f.num("n|nb_frames|2", 25),
+        duration = seconds(f.get("d|duration", "0"));
+      option(
+        Number.isInteger(start) &&
+          start >= 0 &&
+          Number.isInteger(length) &&
+          length > 0,
+        "Invalid fade timing",
       );
-      const d = f.get("d|duration"),
-        length = f.num("n|nb_frames|2", d ? seconds(d) * v.frameRate : 25);
-      option(start >= 0 && length > 0, "Invalid fade timing");
+      const clock = new FrameClock();
+      let first: number | undefined,
+        begin = startTime;
       return mapPixels(v, w, h, (out, frame, i) => {
-        const t = clamp((i - start) / length, 0, 1),
+        const time = clock.time;
+        clock.advance(v.durations?.[i] ?? 1 / v.frameRate);
+        if (i === start) begin = Math.max(begin, time);
+        if (i >= start && time >= begin - 1e-9) first ??= i;
+        const progress =
+          first === undefined
+            ? 0
+            : duration
+              ? (time - begin) / duration
+              : (i - first) / length;
+        const t = clamp(progress, 0, 1),
           a = type === "in" ? t : 1 - t;
         for (let p = 0; p < out.length; p++)
           out[p] =

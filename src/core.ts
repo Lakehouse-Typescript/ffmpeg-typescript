@@ -63,14 +63,31 @@ export function gcd(a: number, b: number): number {
 }
 export function ratio(n: number): [number, number] {
   option(Number.isFinite(n) && n > 0 && n <= 1_000_000, "Invalid rate");
-  for (const d of [1, 1001, 1000000]) {
-    const a = Math.round(n * d);
-    if (a > 0 && (Math.abs(n - a / d) < 1e-10 || d === 1000000)) {
-      const g = gcd(a, d);
-      return [a / g, d / g];
-    }
+  // Recover the source clock with continued fractions before rounding to
+  // millionths. This keeps rates such as 50/3 and 30000/1001 exact.
+  const limit = 1_000_000;
+  let previous = 0,
+    denominator = 1,
+    value = n;
+  while (denominator <= limit) {
+    const numerator = Math.round(n * denominator);
+    if (
+      numerator &&
+      Math.abs(n - numerator / denominator) <= 4 * Number.EPSILON * n
+    )
+      return [numerator, denominator];
+    const remainder = value - Math.floor(value);
+    if (!remainder) break;
+    value = 1 / remainder;
+    [previous, denominator] = [
+      denominator,
+      Math.floor(value) * denominator + previous,
+    ];
   }
-  throw new MediaError("INVALID_ARGUMENT", "Rate is too small");
+  const rounded = Math.round(n * limit);
+  option(rounded > 0, "Rate is too small");
+  const divisor = gcd(rounded, limit);
+  return [rounded / divisor, limit / divisor];
 }
 export function rate(value: string | number): number {
   const parts = String(value).split("/");
@@ -236,10 +253,28 @@ export function validateVideo(v: Video) {
 export function audioDuration(a: Audio) {
   return a.samples.length / a.channels / a.sampleRate;
 }
+// Carry the rounding error between frames so long clips stay on the same
+// side of half-tick boundaries as short ones (Kahan summation).
+export class FrameClock {
+  time = 0;
+  private error = 0;
+  advance(duration: number) {
+    const adjusted = duration - this.error,
+      end = this.time + adjusted;
+    this.error = end - this.time - adjusted;
+    this.time = end;
+    return end;
+  }
+}
+export function sumDurations(durations: readonly number[]) {
+  const clock = new FrameClock();
+  for (const duration of durations) clock.advance(duration);
+  return clock.time;
+}
 export function videoDuration(v: Video) {
-  return (
-    v.durations?.reduce((a, b) => a + b, 0) ?? v.frames.length / v.frameRate
-  );
+  return v.durations
+    ? sumDurations(v.durations)
+    : v.frames.length / v.frameRate;
 }
 export function duration(m: Media) {
   return Math.max(

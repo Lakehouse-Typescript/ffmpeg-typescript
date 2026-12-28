@@ -1,4 +1,11 @@
-import { check, integer, option, videoSize, type Video } from "./core.js";
+import {
+  check,
+  FrameClock,
+  integer,
+  option,
+  videoSize,
+  type Video,
+} from "./core.js";
 
 function decompress(data: Buffer, min: number, count: number) {
   check(min >= 2 && min <= 8, "Invalid GIF LZW code size");
@@ -83,6 +90,11 @@ export function readGif(data: Buffer, decodeFrames = true): Video {
     return Buffer.concat(parts);
   }
   const global = table(data[10]),
+    bg = data[11] * 3,
+    background =
+      global && bg + 3 <= global.length
+        ? Buffer.from([global[bg], global[bg + 1], global[bg + 2], 255])
+        : undefined,
     frames: Uint8Array[] = [],
     durations: number[] = [];
   let canvas = new Uint8Array(decodeFrames ? size : 0),
@@ -90,6 +102,14 @@ export function readGif(data: Buffer, decodeFrames = true): Video {
     disposal = 0,
     transparent = -1,
     total = 0;
+  function clearRect(x: number, y: number, w: number, h: number) {
+    const fill = transparent === -1 && background ? background : 0;
+    const pixels = Buffer.from(canvas.buffer, canvas.byteOffset, canvas.length);
+    for (let row = y; row < y + h; row++) {
+      const start = (row * width + x) * 4;
+      pixels.fill(fill, start, start + w * 4);
+    }
+  }
   while (true) {
     const type = take(1)[0];
     if (type === 59) break;
@@ -126,6 +146,8 @@ export function readGif(data: Buffer, decodeFrames = true): Video {
       continue;
     }
     const indices = decompress(blocks(), min, w * h);
+    if (!frames.length && background && transparent === -1)
+      clearRect(0, 0, width, height);
     const frame = canvas.slice();
     let i = 0;
     const passes =
@@ -152,8 +174,7 @@ export function readGif(data: Buffer, decodeFrames = true): Video {
     frames.push(frame);
     if (disposal === 2) {
       canvas = frame.slice();
-      for (let y = y0; y < y0 + h; y++)
-        canvas.fill(0, (y * width + x0) * 4, (y * width + x0 + w) * 4);
+      clearRect(x0, y0, w, h);
     } else if (disposal !== 3) canvas = frame;
     delay = 10;
     disposal = 0;
@@ -266,12 +287,12 @@ export function writeGif(v: Video, loop = 0) {
       Buffer.from("NETSCAPE2.0"),
       Buffer.from([3, 1, loop & 255, loop >> 8, 0]),
     );
-  let elapsed = 0,
-    written = 0;
+  const clock = new FrameClock();
+  let written = 0;
   for (let i = 0; i < v.frames.length; i++) {
     const { palette, indices, transparent, min } = indexed(v.frames[i]);
-    elapsed += 100 * (v.durations?.[i] ?? 1 / v.frameRate);
-    const delay = Math.max(1, Math.round(elapsed) - written);
+    const elapsed = clock.advance(100 * (v.durations?.[i] ?? 1 / v.frameRate));
+    const delay = Math.max(1, Math.round(elapsed + 1e-9) - written);
     option(delay <= 65535, "GIF frame duration exceeds 655.35 seconds");
     written += delay;
     const control = Buffer.from([
