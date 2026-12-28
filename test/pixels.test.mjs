@@ -25,6 +25,20 @@ test("Adam7 scatters packed indices and transparent pixels across short rows", (
   );
   assert.equal(probe(indexed).streams[0].pix_fmt, "pal8");
 });
+test("PNG Up and Sub rows reconstruct wrapped deltas and reset at the left edge", () => {
+  // Two RGBA pixels per scanline, filtered Up, Sub, Up.
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAIklEQVR4nGNiZGJmYWVj52D8r8AZCuIw/bv3ZfXfe19WAwA8MQimv5lNiQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  assert.deepEqual(
+    [...decode(png).video.frames[0]],
+    [
+      1, 2, 3, 4, 5, 6, 7, 8, 255, 32, 9, 85, 0, 34, 12, 89, 253, 254, 253, 0,
+      253, 0, 0, 4,
+    ],
+  );
+});
 test("single-pixel Adam7 omits empty passes and checks the interlace method", () => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAFNeavDAAAACklEQVQI12P4DwABAQEAG7buVgAAAABJRU5ErkJggg==",

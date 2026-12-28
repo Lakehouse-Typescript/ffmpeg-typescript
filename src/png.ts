@@ -178,7 +178,14 @@ export function readPng(data: Buffer) {
       const start = offset;
       offset += stride;
       const hasPrevious = y !== pass.y;
-      if (filter !== 0) {
+      // Sub and Up each depend on just one neighbor. The first pixel or
+      // first pass row respectively uses zero for the missing neighbor.
+      if (filter === 1) {
+        for (let i = start + bpp; i < offset; i++) rows[i] += rows[i - bpp];
+      } else if (filter === 2) {
+        if (hasPrevious)
+          for (let i = start; i < offset; i++) rows[i] += rows[i - stride - 1];
+      } else if (filter !== 0) {
         for (let x = 0; x < stride; x++) {
           const i = start + x;
           rows[i] += predict(
