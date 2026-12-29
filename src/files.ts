@@ -54,6 +54,13 @@ export function main(tool: string, run: (io: LocalFiles) => void) {
     console.error(
       tool + ": " + (error instanceof Error ? error.message : String(error)),
     );
+    if (
+      error instanceof MediaError &&
+      (error.code === "INVALID_ARGUMENT" || error.code === "UNSUPPORTED") &&
+      !error.message.includes("for help")
+    ) {
+      console.error(`Run ${tool} --help for usage.`);
+    }
     process.exitCode = 1;
   }
 }

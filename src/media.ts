@@ -172,6 +172,7 @@ export function encode(media: Media, opts: OutputOptions): Buffer {
   if (opts.pixelFormat)
     option(
       ["rawvideo", "yuv4mpegpipe", "png", "pgm", "ppm"].includes(fmt) ||
+        (videoCodec === "png" && ["avi", "mov", "mp4"].includes(fmt)) ||
         ((fmt === "mp4" || fmt === "mov") &&
           opts.pixelFormat === "yuv420p" &&
           (!videoCodec || videoCodec === "h264")) ||

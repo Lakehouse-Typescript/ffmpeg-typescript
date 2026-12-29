@@ -45,6 +45,7 @@ export {
   fromImageData,
   toImageData,
   type ImageDataLike,
+  type ImageDataOptions,
   color,
   testSource,
   trimVideo,

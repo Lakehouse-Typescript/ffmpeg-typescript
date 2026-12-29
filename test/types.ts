@@ -5,6 +5,9 @@ import {
   ffmpeg,
   ffprobe,
   filterAudio,
+  fromImageData,
+  toImageData,
+  type ImageDataOptions,
   probe,
   transcode,
   type Media,
@@ -19,6 +22,15 @@ const options: TranscodeOptions = {
 const movie: Uint8Array = transcode(media, options);
 const result: string | undefined = probe(movie).format.duration;
 const data = decode(movie);
+const shared: ImageDataOptions = { copy: false };
+const video = fromImageData(
+  { width: 2, height: 1, data: new Uint8ClampedArray(8) },
+  25,
+  shared,
+);
+const owned: Uint8ClampedArray<ArrayBuffer> = toImageData(video).data;
+const pixels: Uint8ClampedArray = toImageData(video, 0, shared).data;
+void [owned, pixels];
 if (data.audio) filterAudio(data.audio, "volume=0.5");
 const files = ffmpeg(["-i", "clip.mp4", "still.png"], { "clip.mp4": movie });
 const report: string = ffprobe(["-of", "json", "still.png"], files);

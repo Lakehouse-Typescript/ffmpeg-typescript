@@ -16,7 +16,7 @@ The conversion engine operates on a selected audio stream, video stream, or both
 | GIF | Inspect, decode, encode | LZW, local and global palettes, interlaced input, transparency, frame disposal, delays, and looping. Exact palettes up to 256 entries, RGB332 quantization for larger palettes |
 | Raw video | Inspect, decode, encode | `rgb24`, `bgr24`, `rgba`, `bgra`, `gray`, `yuv420p`, `yuv422p`, `yuv444p` |
 | YUV4MPEG2 | Inspect, decode, encode | 8-bit planar YUV and mono, rational rates. Use `yuv4mpegpipe` or the `.y4m` extension |
-| AVI | Inspect, decode, encode | Classic RIFF AVI, BGR video, PNG, Motion JPEG, PCM audio, INFO tags and frame index |
+| AVI | Inspect, decode, encode | Classic RIFF AVI, BGR video, PNG with both MPNG and PNG input tags, Motion JPEG, PCM audio, INFO tags and frame index |
 | MP4, MOV | Inspect and remux | Indexed, self-contained audio and video tracks. H.264 to Annex B and AAC to ADTS extraction. Track timing and edit lists retained during remux |
 | MP4, MOV | Decode and encode | Constant and variable frame timing for I_PCM H.264 produced by this package, Motion JPEG and PNG. Default H.264 expects even dimensions. Movie audio output is signed 16-bit little-endian PCM |
 | MP3, ADTS AAC | Inspect | Frame rates and lengths, channel counts, ID3v2 text fields, MP3 encoder delay and padding |

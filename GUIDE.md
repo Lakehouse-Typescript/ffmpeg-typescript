@@ -79,6 +79,29 @@ For variable frame rates, `overlay` samples the foreground at the midpoint of ea
 
 Use `fromImageData(images, 24)` to turn an array of equally sized RGBA snapshots into a 24 fps video. Each snapshot has `width`, `height` and `data` fields, as returned by a browser canvas, Skia or OpenCV. A single image also works. `toImageData(video, 0)` copies the first frame into a fresh `Uint8ClampedArray` with its dimensions.
 
+### Keep transparent frames in a movie
+
+PNG video in MOV, MP4 and AVI uses one pixel format across the clip. If a later frame has transparency, the opening frame also uses RGBA. This lets players see the alpha channel when they open the track.
+
+```ts
+import { decode, encode, fromImageData, probe, toImageData } from "ffmpeg-typescript"
+
+const opaque = { width: 1, height: 1, data: Uint8Array.of(30, 60, 90, 255) }
+const fade = { ...opaque, data: Uint8ClampedArray.of(30, 60, 90, 128) }
+const video = fromImageData([opaque, fade, fade], 25, { copy: false })
+const clip = encode({ video }, { format: "mov", videoCodec: "png" })
+console.log(probe(clip).streams[0]?.pix_fmt) // rgba
+const decoded = decode(clip).video
+if (decoded) {
+  const image = toImageData(decoded, 1, { copy: false })
+  console.log(image.data[3]) // 128
+}
+```
+
+Both helpers copy by default. With `copy: false`, both views share the same bytes, including the exact offset of a subarray. Changes through either view are visible to the other. Use the default when a canvas renderer reuses its storage for the next frame.
+
+For a fixed export format, set `pixelFormat` to `"rgba"`, `"rgb24"` or `"gray"`. Use `"rgba"` to carry an alpha channel even in a fully opaque clip.
+
 ### Pass frames between four packages
 
 The [pixel pipeline](examples/pixel-pipeline.mjs) starts with a tiny Adam7 PNG.

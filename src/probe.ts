@@ -13,6 +13,7 @@ import { movieTracks } from "./mp4.js";
 import { flacHeader } from "./flac.js";
 import { readGif } from "./gif.js";
 import { readImage } from "./image.js";
+import { pngPixelFormat } from "./png.js";
 import { readVideo } from "./pixels.js";
 import { imageFormat, sniff } from "./media.js";
 import {
@@ -153,7 +154,9 @@ function inspect(data: Buffer, options: ProbeOptions): ContainerInfo {
               ? depth === 32
                 ? "bgra"
                 : "bgr24"
-              : undefined,
+              : codec === "png"
+                ? pngPixelFormat(t.packets[0])
+                : undefined,
         };
       }
       return { kind: "data", codec: t.type };

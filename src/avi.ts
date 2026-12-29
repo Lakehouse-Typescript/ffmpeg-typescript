@@ -17,6 +17,7 @@ import {
   writeImage,
 } from "./image.js";
 import { decodePCM, encodePCM, pcm, waveFormat, waveHeader } from "./pcm.js";
+import { pngTrack } from "./png.js";
 
 interface Track {
   type: string;
@@ -91,7 +92,7 @@ export function aviVideo(track: Track) {
       ? "rawvideo"
       : /^(MJPG|JPEG|mjpa)$/.test(cc)
         ? "mjpeg"
-        : cc === "png "
+        : cc === "MPNG" || cc === "png "
           ? "png"
           : cc;
   return { width, height, bottomUp: h > 0, depth, codec, frameRate };
@@ -184,6 +185,11 @@ export function encodeAvi(media: Media, opts: OutputOptions) {
   );
   const cc = codec === "mjpeg" ? "MJPG" : codec === "png" ? "png " : "DIB ";
   const bitmap = bitmapHeader(width, height);
+  const png = codec === "png" ? pngTrack(v, opts.pixelFormat) : undefined;
+  if (png) {
+    bitmap.writeUInt16LE(png.depth, 14);
+    bitmap.writeUInt32LE((png.depth / 8) * width * height, 20);
+  }
   if (compressed) bitmap.write(cc, 16);
   const max = bitmap.readUInt32LE(20);
   const streams = [
@@ -245,13 +251,11 @@ export function encodeAvi(media: Media, opts: OutputOptions) {
     offset += block.length;
   }
   for (let i = 0; i < frames.length; i++) {
-    const data = compressed
-      ? writeImage(
-          { ...v, frames: [frames[i]] },
-          codec === "mjpeg" ? "jpeg" : "png",
-          opts,
-        )
-      : bitmapData(frames[i], width, height);
+    const data = png
+      ? png.encode(frames[i])
+      : compressed
+        ? writeImage({ ...v, frames: [frames[i]] }, "jpeg", opts)
+        : bitmapData(frames[i], width, height);
     packet(compressed ? "00dc" : "00db", data);
     if (a && audio && pos < audio.length) {
       const next = Math.min(

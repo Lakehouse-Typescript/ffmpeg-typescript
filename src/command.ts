@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import {
   bytes,
   MediaError,
@@ -35,7 +36,11 @@ export type OutputFiles = Record<string, Buffer>;
 export interface CommandIO {
   read: (name: string) => Uint8Array | undefined;
 }
-export const version = "ffmpeg-typescript 0.1.0";
+const manifest = createRequire(import.meta.url)("../package.json") as {
+  name: string;
+  version: string;
+};
+export const version = `${manifest.name} ${manifest.version}`;
 const help = `${version}
 Usage: ffmpeg-ts [input options] -i INPUT [output options] OUTPUT
 
@@ -44,12 +49,15 @@ Input     -f FORMAT  -s WIDTHxHEIGHT  -pix_fmt FORMAT  -framerate RATE
 Output    -f FORMAT  -c:a CODEC  -c:v CODEC  -frames:v N  -r RATE
           -af FILTERS  -vf FILTERS  -map INPUT[:a|v]  -an  -vn
           -ss TIME  -t TIME  -to TIME  -shortest  -metadata KEY=VALUE
-Global    -y  -n  -formats  -filters  -version  -h
+Global    -y  -n  -formats  -filters
+          -h, -help, --help       Show this help
+          -version, --version     Print the package version
 Use - for stdin or stdout. Specify -f for stdout and raw inputs.
 
-ffmpeg-ts -f lavfi -i sine=f=440:d=1 -af volume=0.5 tone.wav
-ffmpeg-ts -i clip.avi -vf scale=320:-2,fps=8 preview.gif
-ffmpeg-ts -i clip.mp4 -map 0:a -c:a copy audio.aac
+Examples:
+  ffmpeg-ts -f lavfi -i sine=f=440:d=1 -af volume=0.5 tone.wav
+  ffmpeg-ts -i clip.avi -vf scale=320:-2,fps=8 preview.gif
+  ffmpeg-ts -i clip.mp4 -map 0:a -c:a copy audio.aac
 `;
 const filters = `Sources: sine anullsrc color nullsrc testsrc
 Audio: anull atrim volume areverse aresample asetrate afade adelay apad highpass lowpass

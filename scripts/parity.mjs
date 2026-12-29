@@ -207,6 +207,47 @@ try {
         fmt + " from FFmpeg",
       );
   }
+  const transparent = Buffer.from(video.frames[1]);
+  transparent[3] = 0;
+  transparent[7] = 127;
+  const frames = [video.frames[0], transparent, transparent, video.frames[0]];
+  for (const format of ["mov", "mp4", "avi"]) {
+    const name = "alpha." + format;
+    const clip = encode(
+      { video: { ...video, frames } },
+      { format, videoCodec: "png" },
+    );
+    put(name, clip);
+    const reference = JSON.parse(
+      run("ffprobe", [
+        "-v",
+        "error",
+        "-of",
+        "json",
+        "-show_entries",
+        "stream=pix_fmt",
+        name,
+      ]),
+    );
+    assert.equal(reference.streams[0].pix_fmt, "rgba");
+    assert.equal(probe(clip).streams[0].pix_fmt, reference.streams[0].pix_fmt);
+    same(
+      ff(["-i", name, "-pix_fmt", "rgba", "-f", "rawvideo", "-"]),
+      Buffer.concat(frames),
+      name + " PNG track",
+    );
+    ff(
+      [...rawInput, "-c:v", "png", "-pix_fmt", "rgba", name],
+      Buffer.concat(frames),
+    );
+    const native = get(name);
+    assert.equal(probe(native).streams[0].pix_fmt, "rgba");
+    same(
+      Buffer.concat(decode(native).video.frames),
+      Buffer.concat(frames),
+      name + " from FFmpeg",
+    );
+  }
   for (const [format, videoCodec] of [
     ["mp4", "h264"],
     ["mov", "h264"],

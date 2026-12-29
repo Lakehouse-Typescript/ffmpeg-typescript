@@ -18,6 +18,11 @@ Usage: ffprobe-ts [options] INPUT
   -of json|default|compact|csv    -print_format json
   -f FORMAT  -ar HZ  -ac CHANNELS  -video_size WIDTHxHEIGHT
   -pixel_format FORMAT  -framerate RATE
+  -h, -help, --help       Show this help
+  -version, --version     Print the package version
+
+Example:
+  ffprobe-ts -show_streams -of json clip.mp4
 `;
 type Fields = Record<string, unknown>;
 function render(

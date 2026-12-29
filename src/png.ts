@@ -1,11 +1,13 @@
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import {
   bounded,
+  bytes,
   check,
   option,
   unsupported,
   videoSize,
   type PixelFormat,
+  type Video,
 } from "./core.js";
 import { pack } from "./pixels.js";
 
@@ -39,21 +41,39 @@ function predict(filter: number, a: number, b: number, c: number) {
       return unsupported(`Invalid PNG filter ${filter}`);
   }
 }
+function autoFormat(frames: Uint8Array[]) {
+  for (const frame of frames)
+    for (let i = 3; i < frame.length; i += 4)
+      if (frame[i] !== 255) return "rgba";
+  return "rgb24";
+}
+
+// Readers negotiate the track layout from its first packet. Keep alpha
+// available even if the opening frames happen to be opaque.
+export function pngTrack(
+  { frames, width, height }: Video,
+  format: PixelFormat = autoFormat(frames),
+) {
+  let previous: Uint8Array | undefined, packet: Buffer;
+  return {
+    depth: format === "rgba" ? 32 : format === "gray" ? 40 : 24,
+    encode(frame: Uint8Array) {
+      // Held frames still get their own sample and timestamp in the container.
+      if (!previous || Buffer.compare(frame, previous) !== 0) {
+        packet = writePng(frame, width, height, format);
+        previous = frame;
+      }
+      return packet;
+    },
+  };
+}
+
 export function writePng(
   frame: Uint8Array,
   width: number,
   height: number,
-  fmt?: PixelFormat,
+  fmt: PixelFormat = autoFormat([frame]),
 ) {
-  if (fmt === undefined) {
-    fmt = "rgb24";
-    for (let i = 3; i < frame.length; i += 4) {
-      if (frame[i] !== 255) {
-        fmt = "rgba";
-        break;
-      }
-    }
-  }
   option(
     fmt === "gray" || fmt === "rgb24" || fmt === "rgba",
     "PNG expects gray, rgb24 or rgba",
@@ -63,15 +83,26 @@ export function writePng(
   info.writeUInt32BE(height, 4);
   info[8] = 8;
   info[9] = fmt === "gray" ? 0 : fmt === "rgb24" ? 2 : 6;
-  const pixels = fmt === "rgba" ? frame : pack(frame, width, height, fmt),
+  const pixels =
+      fmt === "rgba" ? bytes(frame) : pack(frame, width, height, fmt),
     stride = pixels.length / height,
     bpp = stride / width;
   const rows = Buffer.alloc(height * (stride + 1));
   for (let y = 0; y < height; y++) {
-    const start = y * (stride + 1);
+    const start = y * (stride + 1),
+      row = y * stride;
+    // Up on a repeated row has a zero residual, already supplied by alloc.
+    if (
+      y &&
+      pixels[row] === pixels[row - stride] &&
+      pixels.compare(pixels, row - stride, row, row, row + stride) === 0
+    ) {
+      rows[start] = 2;
+      continue;
+    }
     rows[start] = 4;
     for (let x = 0; x < stride; x++) {
-      const i = y * stride + x;
+      const i = row + x;
       rows[start + 1 + x] =
         pixels[i] -
         predict(
@@ -88,6 +119,26 @@ export function writePng(
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
+}
+
+/** Read the first PNG packet's layout without expanding its pixel data. */
+export function pngPixelFormat(packet: Buffer | undefined) {
+  if (
+    !packet ||
+    packet.length < 33 ||
+    !packet.subarray(0, 8).equals(magic) ||
+    packet.readUInt32BE(8) !== 13 ||
+    packet.toString("latin1", 12, 16) !== "IHDR" ||
+    crc32(packet.subarray(12, 29)) !== packet.readUInt32BE(29)
+  )
+    return undefined;
+  return sampleFormat(packet[24], packet[25]);
+}
+function sampleFormat(depth: number, type: number) {
+  if (depth === 16)
+    return ["gray16be", "", "rgb48be", "", "ya16be", "", "rgba64be"][type];
+  if (type === 0 && depth === 1) return "monob";
+  return ["gray", "", "rgb24", "pal8", "ya8", "", "rgba"][type];
 }
 // Each Adam7 pass has its own packed rows and filter history.
 const adam7 = [
@@ -247,6 +298,6 @@ export function readPng(data: Buffer) {
     width,
     height,
     frame,
-    pixelFormat: ["gray", "", "rgb24", "pal8", "ya8", "", "rgba"][type],
+    pixelFormat: sampleFormat(depth, type),
   };
 }

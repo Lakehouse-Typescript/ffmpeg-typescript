@@ -1,3 +1,4 @@
+import { isUint8Array, isUint8ClampedArray } from "node:util/types";
 import {
   byte,
   clamp,
@@ -22,10 +23,16 @@ export interface ImageDataLike {
   readonly data: Uint8Array | Uint8ClampedArray;
 }
 
-/** Copy one or more equally sized, top-down RGBA8 images into a video. */
+export interface ImageDataOptions {
+  /** Defaults to true. Set to false to share the exact byte range with the source. */
+  copy?: boolean;
+}
+
+/** Import one or more equally sized, top-down RGBA8 images into a video. */
 export function fromImageData(
   input: ImageDataLike | readonly ImageDataLike[],
   frameRate = 25,
+  { copy = true }: ImageDataOptions = {},
 ): Video {
   const images = "data" in input ? [input] : input;
   option(images.length > 0, "Expected at least one image");
@@ -39,18 +46,45 @@ export function fromImageData(
         image.data.length === width * height * 4,
       "Expected equally sized RGBA images",
     );
-    return new Uint8Array(image.data);
+    const { data } = image;
+    if (copy) return new Uint8Array(data);
+    option(
+      isUint8Array(data) || isUint8ClampedArray(data),
+      "Expected an RGBA byte view",
+    );
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   });
   return { width, height, frameRate, frames };
 }
 
-/** Copy one frame for editing independently of the source video. */
-export function toImageData(video: Video, index = 0) {
+/** Export a clamped image. The default copy has a dedicated ArrayBuffer. */
+export function toImageData(
+  video: Video,
+  index?: number,
+  options?: { copy?: true },
+): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> };
+export function toImageData(
+  video: Video,
+  index: number | undefined,
+  options: ImageDataOptions,
+): { width: number; height: number; data: Uint8ClampedArray };
+export function toImageData(
+  video: Video,
+  index = 0,
+  { copy = true }: ImageDataOptions = {},
+) {
   const { width, height, frames } = video;
   integer(index, "Frame index", frames.length - 1, 0);
   const frame = frames[index];
   option(frame.length === videoSize(width, height), "Expected an RGBA frame");
-  return { width, height, data: new Uint8ClampedArray(frame) };
+  if (!copy) option(isUint8Array(frame), "Expected an RGBA byte view");
+  return {
+    width,
+    height,
+    data: copy
+      ? new Uint8ClampedArray(frame)
+      : new Uint8ClampedArray(frame.buffer, frame.byteOffset, frame.byteLength),
+  };
 }
 
 const colors: Record<string, string> = {

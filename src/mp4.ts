@@ -17,6 +17,7 @@ import {
 import { annexB, avcConfig, avcSamples, decodeAvc } from "./avc.js";
 import { decodePCM, encodePCM, pcm } from "./pcm.js";
 import { readImage, writeImage } from "./image.js";
+import { pngPixelFormat, pngTrack } from "./png.js";
 
 function u32(...numbers: number[]) {
   const data = Buffer.alloc(numbers.length * 4);
@@ -177,6 +178,7 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
       codec === "h264" || codec === "mjpeg" || codec === "png",
       "Movie expects h264, mjpeg or png video",
     );
+    const png = codec === "png" ? pngTrack(v, opts.pixelFormat) : undefined;
     const header = Buffer.alloc(78);
     header.writeUInt16BE(1, 6);
     header.writeUInt16BE(width, 24);
@@ -184,7 +186,7 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
     header.writeUInt32BE(72 * 65536, 28);
     header.writeUInt32BE(72 * 65536, 32);
     header.writeUInt16BE(1, 40);
-    header.writeUInt16BE(24, 74);
+    header.writeUInt16BE(mov && png ? png.depth : 24, 74);
     header.writeUInt16BE(65535, 76);
     const entry =
       codec === "h264"
@@ -193,13 +195,11 @@ export function encodeMp4(media: Media, opts: OutputOptions) {
     const packets =
       codec === "h264"
         ? avcSamples(v)
-        : frames.map((frame) =>
-            writeImage(
-              { ...v, frames: [frame] },
-              codec === "mjpeg" ? "jpeg" : "png",
-              opts,
-            ),
-          );
+        : png
+          ? frames.map(png.encode)
+          : frames.map((frame) =>
+              writeImage({ ...v, frames: [frame] }, "jpeg", opts),
+            );
     tracks.push({
       video: true,
       width,
@@ -391,6 +391,7 @@ interface MovieTrack {
   editDuration?: number;
   width?: number;
   height?: number;
+  pixelFormat?: string;
   frameRate?: number | [number, number];
   channels?: number;
   sampleRate?: number;
@@ -492,6 +493,27 @@ export function movieTracks(data: Buffer) {
         } else track.frameRate = count / timingInfo.duration;
       }
       if (track.codec === "h264") track.config = find(e, "avcC", 78);
+      if (track.codec === "png" && count && sizes) {
+        // Only the first indexed packet is needed, including for co64 files.
+        const stco = find(table, "stco");
+        const offsets = stco ?? find(table, "co64");
+        const size =
+          sizes.readUInt32BE(4) ||
+          (sizes.length >= 16 ? sizes.readUInt32BE(12) : 0);
+        if (
+          offsets &&
+          offsets.length >= (stco ? 12 : 16) &&
+          offsets.readUInt32BE(4)
+        ) {
+          const start = stco
+            ? offsets.readUInt32BE(8)
+            : Number(offsets.readBigUInt64BE(8));
+          if (start + size <= data.length)
+            track.pixelFormat = pngPixelFormat(
+              data.subarray(start, start + size),
+            );
+        }
+      }
     } else if (kind === "audio") {
       check(e.length >= 28, "Incomplete audio sample entry");
       track.channels = e.readUInt16BE(16);

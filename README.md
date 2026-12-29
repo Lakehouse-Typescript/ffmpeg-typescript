@@ -1,12 +1,12 @@
-# FFmpeg TypeScript — Audio and video conversion in Node.js
+# FFmpeg TypeScript
 
-Convert media in memory with `transcode` and inspect streams with `probe`. The `ffmpeg-ts` and `ffprobe-ts` commands also work with files and pipes.
+Convert audio, video and images in memory with `transcode`, then inspect the streams with `probe`. For files and pipes, use the Node.js commands `ffmpeg-ts` and `ffprobe-ts`.
 
 Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
-Run the [conversion example](examples/convert.mjs) from the project root. Use a fresh `media` directory for the output.
+The [conversion example](examples/convert.mjs) turns one clip into a GIF, a sound file and a still frame. Run it from the repository root with a fresh `media` directory.
 
 ```sh
 npm ci
@@ -15,7 +15,7 @@ node examples/convert.mjs media
 node dist/ffprobe.js -show_entries stream=codec_name,width,height,sample_rate:format=duration -of json media/bars.mp4
 ```
 
-The example writes a two-second MP4, a GIF preview, a FLAC tone and a PNG frame. The last command prints JSON describing the MP4 streams and duration.
+`media/bars.mp4` shows two seconds of color bars. The last command prints JSON describing the 160 × 90 video and 24 kHz audio. Open `preview.gif`, `tone.flac` and `frame.png` in the same directory to compare the three conversions.
 
 ## Guides
 
