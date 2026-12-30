@@ -41,8 +41,9 @@ const manifest = createRequire(import.meta.url)("../package.json") as {
   version: string;
 };
 export const version = `${manifest.name} ${manifest.version}`;
-const help = `${version}
-Usage: ffmpeg-ts [input options] -i INPUT [output options] OUTPUT
+function help(cliName: string) {
+  return `${version}
+Usage: ${cliName} [input options] -i INPUT [output options] OUTPUT
 
 Input     -f FORMAT  -s WIDTHxHEIGHT  -pix_fmt FORMAT  -framerate RATE
           -ar HZ  -ac CHANNELS  -ss TIME  -t TIME  -start_number N
@@ -55,10 +56,11 @@ Global    -y  -n  -formats  -filters
 Use - for stdin or stdout. Specify -f for stdout and raw inputs.
 
 Examples:
-  ffmpeg-ts -f lavfi -i sine=f=440:d=1 -af volume=0.5 tone.wav
-  ffmpeg-ts -i clip.avi -vf scale=320:-2,fps=8 preview.gif
-  ffmpeg-ts -i clip.mp4 -map 0:a -c:a copy audio.aac
+  ${cliName} -f lavfi -i sine=f=440:d=1 -af volume=0.5 tone.wav
+  ${cliName} -i clip.avi -vf scale=320:-2,fps=8 preview.gif
+  ${cliName} -i clip.mp4 -map 0:a -c:a copy audio.aac
 `;
+}
 const filters = `Sources: sine anullsrc color nullsrc testsrc
 Audio: anull atrim volume areverse aresample asetrate afade adelay apad highpass lowpass
 Video: null trim crop scale pad hflip vflip transpose fps format reverse negate eq hue fade
@@ -85,7 +87,7 @@ export function argument(args: readonly string[], i: number) {
   option(i < args.length && args[i] !== "", `Missing value for ${args[i - 1]}`);
   return args[i];
 }
-function parse(args: readonly string[]) {
+function parse(args: readonly string[], cliName: string) {
   const inputs: FileArgs[] = [],
     outputs: FileArgs[] = [];
   let overwrite = false,
@@ -100,7 +102,7 @@ function parse(args: readonly string[]) {
       case "-h":
       case "--help":
       case "-help":
-        message = help;
+        message = help(cliName);
         break;
       case "-version":
       case "--version":
@@ -619,8 +621,12 @@ function streamCopy(
   );
   return bytes(data);
 }
-export function execute(args: readonly string[], io: CommandIO) {
-  const { inputs, outputs, overwrite, graph, message } = parse(args);
+export function execute(
+  args: readonly string[],
+  io: CommandIO,
+  cliName = "ffmpeg-ts",
+) {
+  const { inputs, outputs, overwrite, graph, message } = parse(args, cliName);
   const files: OutputFiles = Object.create(null);
   function add(path: string, b: Buffer) {
     const name = path === "pipe:1" ? "-" : path;

@@ -2,7 +2,7 @@
 
 Convert audio, video and images in memory with `transcode`, then inspect the streams with `probe`. For files and pipes, use the Node.js commands `ffmpeg-ts` and `ffprobe-ts`.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/ffmpeg-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -16,6 +16,12 @@ node dist/ffprobe.js -show_entries stream=codec_name,width,height,sample_rate:fo
 ```
 
 `media/bars.mp4` shows two seconds of color bars. The last command prints JSON describing the 160 × 90 video and 24 kHz audio. Open `preview.gif`, `tone.flac` and `frame.png` in the same directory to compare the three conversions.
+
+## Command line
+
+The two commands are `ffmpeg-ts` and `ffprobe-ts`. Run `node dist/ffmpeg.js --help` for conversion options or `node dist/ffmpeg.js --version` for the build number.
+
+Use `node dist/ffmpeg.js -filters` to list the available filters and `node dist/ffprobe.js --help` to choose stream fields. The [pixel exchange example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#exchange-rgba-frames) checks the bytes of two decoded frames.
 
 ## Guides
 
