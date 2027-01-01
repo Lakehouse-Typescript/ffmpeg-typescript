@@ -274,7 +274,7 @@ function describe(s: StreamInfo, index: number): ProbeStream {
   if (s.count) out.nb_frames = String(s.count);
   return out;
 }
-export function selectStreams(streams: ProbeStream[], specifier: string) {
+export function selectStreams<S extends ProbeStream>(streams: readonly S[], specifier: string): S[] {
   if (/^\d+$/.test(specifier))
     return streams.filter((s) => s.index === Number(specifier));
   const m = /^([avsd])(?::(\d+))?$/.exec(specifier);

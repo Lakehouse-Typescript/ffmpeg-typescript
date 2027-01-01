@@ -9,10 +9,17 @@ import {
   toImageData,
   type ImageDataOptions,
   probe,
+  selectStreams,
   transcode,
   type Media,
   type TranscodeOptions,
 } from "../src/index.js";
+const tracks = [
+  { index: 0, codec_name: "h264", codec_type: "video", trackId: 7 },
+] as const;
+const selected: 7 = selectStreams(tracks, "v")[0]!.trackId;
+void selected;
+
 const media: Media = { video: color({ width: 32, height: 16, frameRate: 4 }) };
 const options: TranscodeOptions = {
   format: "mp4",

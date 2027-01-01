@@ -59,3 +59,4 @@ export {
 export { lavfi } from "./sources.js";
 export { ffmpeg, type InputFiles, type OutputFiles } from "./command.js";
 export { ffprobe } from "./probe-command.js";
+export type { StreamInfo } from "./inspect.js";
