@@ -52,7 +52,7 @@ Output    -f FORMAT  -c:a CODEC  -c:v CODEC  -frames:v N  -r RATE
           -ss TIME  -t TIME  -to TIME  -shortest  -metadata KEY=VALUE
 Global    -y  -n  -formats  -filters
           -h, -help, --help       Show this help
-          -version, --version     Print the package version
+          -version, --version     Print the installed version
 Use - for stdin or stdout. Specify -f for stdout and raw inputs.
 
 Examples:

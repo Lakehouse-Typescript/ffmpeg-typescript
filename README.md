@@ -23,9 +23,26 @@ The two commands are `ffmpeg-ts` and `ffprobe-ts`. Run `node dist/ffmpeg.js --he
 
 Use `node dist/ffmpeg.js -filters` to list the available filters and `node dist/ffprobe.js --help` to choose stream fields. The [pixel exchange example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#exchange-rgba-frames) checks the bytes of two decoded frames.
 
+## Run the example locally
+
+From the repository root, install dependencies with `npm ci`. Run `npm run demo` to print the codec, duration and size of each output. To save the files, use `npm run demo -- media` with a fresh `media` directory.
+
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `ffmpeg-ts` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `ffmpeg-ts`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+Run `npm run` to list the other tools. For example, `npm run --silent cli:ffprobe-ts -- --help` shows the options for `ffprobe-ts`.
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `ffmpeg-ts` from that project.
 
 ```sh
 npm install

@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encode, probe, sine, testSource, transcode } from "ffmpeg-typescript";

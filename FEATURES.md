@@ -1,5 +1,9 @@
 # Formats and API
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
+
+[Format support](#format-support) · [Library](#library) · [Filters and sources](#filters-and-sources) · [Command arguments in memory](#command-arguments-in-memory) · [References](#references)
+
 ## Format support
 
 The conversion engine operates on a selected audio stream, video stream, or both. Inspection reports the streams in a container. Stream copy moves compressed packets while retaining the codec.

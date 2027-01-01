@@ -50,6 +50,8 @@
     "examples"
   ],
   "scripts": {
+    "cli": "node dist/ffmpeg.js",
+    "cli:ffprobe-ts": "node dist/ffprobe.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",

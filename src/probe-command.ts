@@ -19,7 +19,7 @@ Usage: ffprobe-ts [options] INPUT
   -f FORMAT  -ar HZ  -ac CHANNELS  -video_size WIDTHxHEIGHT
   -pixel_format FORMAT  -framerate RATE
   -h, -help, --help       Show this help
-  -version, --version     Print the package version
+  -version, --version     Print the installed version
 
 Example:
   ffprobe-ts -show_streams -of json clip.mp4
