@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { decode, encode, fromImageData, toImageData } from "ffmpeg-typescript";
 import { Image as Magick } from "imagemagick-typescript";
 import cv from "opencv-typescript";
-import { Image as Skia } from "skia-typescript";
+import { Image as Skia } from "browser-typescript/skia";
 
 // A 3×2 interlaced PNG with a two-bit palette and partial transparency.
 const source = process.argv[2]

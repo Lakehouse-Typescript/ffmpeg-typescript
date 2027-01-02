@@ -110,8 +110,8 @@ mirrors them, and Skia encodes the result as a PNG. The script decodes it again 
 checks every channel against a matrix transpose, including the transparent pixels.
 
 In the project where you installed the FFmpeg archive, add
-`opencv-typescript`, `imagemagick-typescript`, and `skia-typescript` for this
-example. The audio and video examples above use the base package alone.
+`opencv-typescript`, `imagemagick-typescript`, and `browser-typescript` for this
+example. The image encoder comes from `browser-typescript/skia`. The audio and video examples above use the base package alone.
 Run the bundled script from the project root.
 
 ```sh
