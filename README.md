@@ -1,4 +1,4 @@
-# FFmpeg TypeScript
+# FFmpeg TypeScript - Inspect and convert audio, video and images
 
 Convert audio, video and images in memory with `transcode`, then inspect the streams with `probe`. For files and pipes, use the Node.js commands `ffmpeg-ts` and `ffprobe-ts`.
 
