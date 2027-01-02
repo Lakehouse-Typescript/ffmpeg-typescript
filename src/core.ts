@@ -292,3 +292,12 @@ export function requireVideo(media: Media) {
   validateVideo(media.video);
   return media.video;
 }
+
+export function isMediaError<Value extends MediaError['code']>(
+  error: unknown, code: Value, ...others: Value[]
+): error is MediaError & { readonly code: Value };
+export function isMediaError(error: unknown, ...codes: MediaError['code'][]): error is MediaError;
+export function isMediaError(error: unknown, ...codes: MediaError['code'][]): error is MediaError {
+  return error instanceof MediaError &&
+    (codes.length === 0 || codes.includes(error.code));
+}

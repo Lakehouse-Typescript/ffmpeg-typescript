@@ -19,6 +19,7 @@ export {
   type OutputOptions,
   type TransformOptions,
   type TranscodeOptions,
+  isMediaError,
 } from "./core.js";
 export { formats, decode, encode, transform, transcode } from "./media.js";
 export {

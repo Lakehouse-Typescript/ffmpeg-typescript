@@ -1,1 +1,1 @@
-export { MediaError } from "./core.js";
+export { MediaError, isMediaError } from "./core.js";
